@@ -140,8 +140,10 @@ let
         name = "agenix-home-manager-mount-secrets";
         runtimeInputs = with pkgs; [ coreutils ];
         text = ''
-          ${newGeneration}
-          ${installSecrets}
+          if [ -e /run/current-system ]; then
+            ${newGeneration}
+            ${installSecrets}
+          fi
           exit 0
         '';
       };

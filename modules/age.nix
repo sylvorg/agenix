@@ -37,14 +37,16 @@ let
           mount -t ramfs none "${cfg.secretsMountPoint}" -o nodev,nosuid,mode=0751
       '';
   newGeneration = ''
-    _agenix_generation="$(basename "$(readlink ${cfg.secretsDir})" || echo 0)"
-    (( ++_agenix_generation ))
-    echo "[agenix] creating new generation in ${cfg.secretsMountPoint}/$_agenix_generation"
-    mkdir -p "${cfg.secretsMountPoint}"
-    chmod 0751 "${cfg.secretsMountPoint}"
-    ${mountCommand}
-    mkdir -p "${cfg.secretsMountPoint}/$_agenix_generation"
-    chmod 0751 "${cfg.secretsMountPoint}/$_agenix_generation"
+    if [ -e /run/current-system ]; then
+      _agenix_generation="$(basename "$(readlink ${cfg.secretsDir})" || echo 0)"
+      (( ++_agenix_generation ))
+      echo "[agenix] creating new generation in ${cfg.secretsMountPoint}/$_agenix_generation"
+      mkdir -p "${cfg.secretsMountPoint}"
+      chmod 0751 "${cfg.secretsMountPoint}"
+      ${mountCommand}
+      mkdir -p "${cfg.secretsMountPoint}/$_agenix_generation"
+      chmod 0751 "${cfg.secretsMountPoint}/$_agenix_generation"
+    fi
   '';
 
   chownGroup = if isDarwin then "admin" else "keys";
@@ -116,23 +118,31 @@ let
     }
   '';
 
-  installSecrets = builtins.concatStringsSep "\n" (
-    [ "echo '[agenix] decrypting secrets...'" ]
-    ++ testIdentities
-    ++ (map installSecret (builtins.attrValues cfg.secrets))
-    ++ [ cleanupAndLink ]
-  );
+  installSecrets = ''
+    if [ -e /run/current-system ]; then
+      ${builtins.concatStringsSep "\n" (
+        [ "echo '[agenix] decrypting secrets...'" ]
+        ++ testIdentities
+        ++ (map installSecret (builtins.attrValues cfg.secrets))
+        ++ [ cleanupAndLink ]
+      )}
+    fi
+  '';
 
   chownSecret = secretType: ''
     ${setTruePath secretType}
     chown ${secretType.owner}:${secretType.group} "$_truePath"
   '';
 
-  chownSecrets = builtins.concatStringsSep "\n" (
-    [ "echo '[agenix] chowning...'" ]
-    ++ [ chownMountPoint ]
-    ++ (map chownSecret (builtins.attrValues cfg.secrets))
-  );
+  chownSecrets = ''
+    if [ -e /run/current-system ]; then
+      ${builtins.concatStringsSep "\n" (
+        [ "echo '[agenix] chowning...'" ]
+        ++ [ chownMountPoint ]
+        ++ (map chownSecret (builtins.attrValues cfg.secrets))
+      )}
+    fi
+  '';
 
   secretType = types.submodule (
     { config, ... }:
